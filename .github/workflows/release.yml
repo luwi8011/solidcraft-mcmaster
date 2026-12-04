@@ -1,4 +1,5 @@
-# Builds the Windows (NSIS installer + portable .exe) and Linux (AppImage + .deb) apps, and the SolidCraft plugin
+# Builds the Windows (NSIS installer + portable .exe), macOS (one universal .dmg: Apple silicon and Intel) and Linux
+# (AppImage + .deb) apps, and the SolidCraft plugin
 # (mcmaster.zip, the McMaster-Carr button). A pushed `v*` tag also publishes them as a GitHub release; a manual run
 # only keeps them as workflow artifacts. Nothing runs on ordinary pushes. The release carries fixed asset names (the
 # README's download links depend on them) plus latest.yml, latest-linux.yml and the .blockmap files, which the in-app
@@ -14,7 +15,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -29,12 +30,46 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run dist
+        if: runner.os != 'macOS'
+
+      # macOS: one universal app (x86_64 + arm64 merged by electron-builder). With the signing secrets it is signed
+      # with a Developer ID and notarized; without them it is signed ad hoc, which Apple silicon needs to run it at all,
+      # and Gatekeeper asks before the first start (README, Install).
+      - name: npm run dist (macOS, universal)
+        if: runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!v}" ] || unset "$v"
+          done
+          if [ -n "${CSC_LINK:-}" ]; then
+            npm run dist
+          else
+            echo "::warning::No Developer ID certificate: the macOS app is signed ad hoc and not notarized"
+            CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist -- -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false
+          fi
+
+      - name: Check the macOS app (both architectures, signature)
+        if: runner.os == 'macOS'
+        run: |
+          app="release/mac-universal/McMaster for SolidCraft.app"
+          archs=$(lipo -archs "$app/Contents/MacOS/McMaster for SolidCraft")
+          echo "architectures: $archs"
+          case "$archs" in *x86_64*arm64*|*arm64*x86_64*) ;; *) echo "not universal: $archs" >&2; exit 1 ;; esac
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test -f release/McMaster-for-SolidCraft-macOS.dmg
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}
           path: |
             release/*.exe
+            release/*.dmg
             release/*.AppImage
             release/*.deb
             release/latest*.yml

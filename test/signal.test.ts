@@ -4,7 +4,7 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { APP_FILE, autostartEntry, REQUEST_FILE, removeHeartbeat, watchRequests, writeHeartbeat } from '../src/signal.ts';
+import { APP_FILE, autostartEntry, launchAgentPlist, REQUEST_FILE, removeHeartbeat, watchRequests, writeHeartbeat } from '../src/signal.ts';
 
 const root = await mkdtemp(join(os.tmpdir(), 'mcmaster-signal-'));
 after(() => rm(root, { recursive: true, force: true }));
@@ -45,4 +45,12 @@ test('autostart entry quotes the program and starts it in the tray', () => {
     autostartEntry('/home/lucas/Apps/McMaster for SolidCraft.AppImage', 'McMaster for SolidCraft'),
     '[Desktop Entry]\nType=Application\nName=McMaster for SolidCraft\nExec="/home/lucas/Apps/McMaster for SolidCraft.AppImage" --hidden\nX-GNOME-Autostart-enabled=true\n',
   );
+});
+
+test('macOS LaunchAgent starts the app hidden at login, with the path escaped for XML', () => {
+  const plist = launchAgentPlist('/Applications/McMaster & Co.app/Contents/MacOS/McMaster for SolidCraft', 'com.wilsonfabrication.solidcraft-mcmaster');
+  assert.match(plist, /<key>Label<\/key>\n  <string>com\.wilsonfabrication\.solidcraft-mcmaster<\/string>/);
+  assert.match(plist, /<string>\/Applications\/McMaster &amp; Co\.app\/Contents\/MacOS\/McMaster for SolidCraft<\/string>\n    <string>--hidden<\/string>/);
+  assert.match(plist, /<key>RunAtLoad<\/key>\n  <true\/>/);
+  assert.ok(plist.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n'));
 });

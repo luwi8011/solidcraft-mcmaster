@@ -48,7 +48,39 @@ export function watchRequests(folder: string, onRequest: () => void, settleMs = 
 
 const quote = (arg: string) => `"${arg.replace(/(["`$\\])/g, '\\$1')}"`;
 
-/** A freedesktop autostart entry that starts the app in the tray (Linux; Windows uses login items). */
+/** A freedesktop autostart entry that starts the app in the tray (Linux; Windows uses login items, macOS a LaunchAgent). */
 export function autostartEntry(exec: string, name: string): string {
   return ['[Desktop Entry]', 'Type=Application', `Name=${name}`, `Exec=${quote(exec)} --hidden`, 'X-GNOME-Autostart-enabled=true', ''].join('\n');
+}
+
+const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/**
+ * A per-user LaunchAgent (~/Library/LaunchAgents/<label>.plist) that starts the app at login, hidden in the menu bar
+ * (macOS). Electron's login items can't pass `--hidden` on macOS, and since macOS 13 the app can't tell it was
+ * opened at login, so a plain login item would pop the window up at every login.
+ */
+export function launchAgentPlist(exec: string, label: string): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    '<dict>',
+    '  <key>Label</key>',
+    `  <string>${xml(label)}</string>`,
+    '  <key>ProgramArguments</key>',
+    '  <array>',
+    `    <string>${xml(exec)}</string>`,
+    '    <string>--hidden</string>',
+    '  </array>',
+    '  <key>RunAtLoad</key>',
+    '  <true/>',
+    '  <key>LimitLoadToSessionType</key>',
+    '  <string>Aqua</string>',
+    '  <key>ProcessType</key>',
+    '  <string>Interactive</string>',
+    '</dict>',
+    '</plist>',
+    '',
+  ].join('\n');
 }

@@ -1,5 +1,6 @@
 // Self-update from GitHub Releases (electron-updater). Only the NSIS installer and the AppImage can replace
-// themselves; the portable .exe, the .deb and dev runs never check.
+// themselves; the portable .exe, the .deb, the macOS .dmg and dev runs never check. (macOS updates would need a
+// Squirrel.Mac .zip in each release, and SolidCraft's Install from GitHub needs mcmaster.zip to be the only .zip.)
 
 import electronUpdater from 'electron-updater';
 

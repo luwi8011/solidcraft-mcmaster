@@ -135,8 +135,9 @@ export class McpProcess {
   private readonly child: ChildProcessWithoutNullStreams;
   private stderr = '';
 
-  constructor(command: string, args: string[]) {
-    this.child = spawn(command, args, { stdio: 'pipe', windowsHide: true });
+  /** `env`: the child's environment, else this process's. */
+  constructor(command: string, args: string[], env?: NodeJS.ProcessEnv) {
+    this.child = spawn(command, args, { stdio: 'pipe', windowsHide: true, ...(env ? { env } : {}) });
     this.client = new McpClient(this.child.stdout, this.child.stdin);
     this.child.stderr.setEncoding('utf8');
     this.child.stderr.on('data', (chunk: string) => {

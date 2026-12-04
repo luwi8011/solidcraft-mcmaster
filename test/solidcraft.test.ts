@@ -95,6 +95,18 @@ test('control folder per system', () => {
   assert.equal(controlDir('win32', { LOCALAPPDATA: 'C:\\Users\\lucas\\AppData\\Local' }, 'C:\\Users\\lucas'), 'C:\\Users\\lucas\\AppData\\Local\\SolidCraft\\control');
   assert.equal(controlDir('linux', {}, '/home/lucas'), '/home/lucas/.local/share/solidcraft/control');
   assert.equal(controlDir('linux', { XDG_DATA_HOME: '/data' }, '/home/lucas'), '/data/solidcraft/control');
+  assert.equal(controlDir('linux', { SOLIDCRAFT_CONTROL_DIR: '/run/sc' }, '/home/lucas'), '/run/sc');
+});
+
+test('control folder on macOS: the DMG build, else the Mac App Store build when only it wrote a port', () => {
+  const dmg = '/Users/lucas/Library/Application Support/SolidCraft/control';
+  const mas = '/Users/lucas/Library/Containers/io.tangencylabs.solidcraft/Data/Library/Application Support/SolidCraft/control';
+  const has = (...files: string[]) => (p: string) => files.includes(p);
+  assert.equal(controlDir('darwin', {}, '/Users/lucas', has()), dmg);
+  assert.equal(controlDir('darwin', {}, '/Users/lucas', has(`${dmg}/current.port`)), dmg);
+  assert.equal(controlDir('darwin', {}, '/Users/lucas', has(`${mas}/current.port`)), mas);
+  assert.equal(controlDir('darwin', {}, '/Users/lucas', has(`${dmg}/current.port`, `${mas}/current.port`)), dmg);
+  assert.equal(controlDir('darwin', { SOLIDCRAFT_CONTROL_DIR: '/tmp/c' }, '/Users/lucas', has(`${mas}/current.port`)), '/tmp/c');
 });
 
 test('port: current.port when the app wrote one, else the default', async () => {
@@ -137,4 +149,24 @@ test('CLI: configured, then PATH, then install folders, then uvx', { skip: proce
   assert.deepEqual(findCli(null, 'linux', { PATH: bin, SOLIDCRAFT_CLI: uvx }, home), { command: uvx, args: ['solidcraft'] });
   assert.deepEqual(findCli(local, 'linux', { PATH: bin, SOLIDCRAFT_CLI: uvx }, home), { command: local, args: [] });
   assert.deepEqual(findCli(join(root, 'gone'), 'linux', { PATH: bin }, home), { command: onPath, args: [] });
+});
+
+test('CLI on macOS: inside SolidCraft.app in ~/Applications, before uvx; PATH first', { skip: process.platform === 'win32' }, async () => {
+  const bin = join(root, 'mac-bin');
+  const home = join(root, 'mac-home');
+  const macos = join(home, 'Applications', 'SolidCraft.app', 'Contents', 'MacOS');
+  await mkdir(bin);
+  await mkdir(macos, { recursive: true });
+  await mkdir(join(home, '.local', 'bin'), { recursive: true });
+  const exe = async (p: string) => {
+    await writeFile(p, '#!/bin/sh\n');
+    await chmod(p, 0o755);
+    return p;
+  };
+  const uvx = await exe(join(home, '.local', 'bin', 'uvx'));
+  assert.deepEqual(findCli(null, 'darwin', { PATH: bin }, home), { command: uvx, args: ['solidcraft'] });
+  const bundled = await exe(join(macos, 'solidcraft-cli'));
+  assert.deepEqual(findCli(null, 'darwin', { PATH: bin }, home), { command: bundled, args: [] });
+  const onPath = await exe(join(bin, 'solidcraft-cli'));
+  assert.deepEqual(findCli(null, 'darwin', { PATH: bin }, home), { command: onPath, args: [] });
 });

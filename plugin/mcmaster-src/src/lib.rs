@@ -10,9 +10,10 @@ pub const REQUEST_FILE: &str = "open-request.json";
 /// The app writes its heartbeat every 30 s; twice that and more is missed.
 pub const STALE_AFTER_S: u64 = 120;
 
-pub const NOT_RUNNING: &str = "McMaster for SolidCraft isn't running. Needs the free McMaster for SolidCraft app: \
-     https://github.com/luwi8011/solidcraft-mcmaster/releases/latest. If it is installed, start it from the Start menu (it then starts \
-     with Windows and waits in the tray), and check that this plugin's McMaster folder is the app's parts folder.";
+pub const NOT_RUNNING: &str = "McMaster for SolidCraft isn't running. Needs the free McMaster for SolidCraft app (Windows, macOS, \
+     Linux): https://github.com/luwi8011/solidcraft-mcmaster/releases/latest. If it is installed, start it once from the Start menu, \
+     the Applications folder or the app menu (it then starts at login and waits in the tray or menu bar), and check that this \
+     plugin's McMaster folder is the app's parts folder.";
 
 /// Whether the app's `app.json` (None: no such file) says it is running at `now` (seconds since 1970).
 pub fn app_running(app_json: Option<&[u8]>, now: u64) -> Result<(), String> {

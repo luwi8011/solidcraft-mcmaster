@@ -2,14 +2,15 @@
 
 Click **McMaster-Carr** on SolidCraft's Insert tab, pick a part on mcmaster.com, click Save on its 3D STEP, and the
 part is inserted into the open [SolidCraft](https://solidcraft.io) design with its part number and description filled
-in. Every saved part is also kept in a folder, so you can insert it again later. Windows and Linux.
+in. Every saved part is also kept in a folder, so you can insert it again later. Windows, macOS (Apple silicon and Intel)
+and Linux.
 
-It has two pieces: an app (a browser window for mcmaster.com that waits in the tray) and a small SolidCraft plugin
+It has two pieces: an app (a browser window for mcmaster.com that waits in the tray, or the menu bar on a Mac) and a small SolidCraft plugin
 (the button). SolidCraft plugins can't start programs, so the button asks the running app to show its window.
 
 > **The plugin alone does nothing: it also needs the free McMaster for SolidCraft app.** If you found this on the
-> SolidCraft Workshop, install the app first (see [Download](#download) below: Windows installer, Linux AppImage or
-> .deb), start it once, then add the button.
+> SolidCraft Workshop, install the app first (see [Download](#download) below: Windows installer, macOS disk image, Linux
+> AppImage or .deb), start it once, then add the button.
 
 ![The app: a toolbar above mcmaster.com, after inserting a screw](docs/screenshots/app-window.png)
 
@@ -38,6 +39,7 @@ It has two pieces: an app (a browser window for mcmaster.com that waits in the t
 |---|---|---|
 | Windows installer (recommended) | [McMaster-for-SolidCraft-Setup.exe](https://github.com/luwi8011/solidcraft-mcmaster/releases/latest/download/McMaster-for-SolidCraft-Setup.exe) | yes |
 | Windows, no install | [McMaster-for-SolidCraft-Portable.exe](https://github.com/luwi8011/solidcraft-mcmaster/releases/latest/download/McMaster-for-SolidCraft-Portable.exe) | no |
+| macOS, Apple silicon and Intel (one universal app) | [McMaster-for-SolidCraft-macOS.dmg](https://github.com/luwi8011/solidcraft-mcmaster/releases/latest/download/McMaster-for-SolidCraft-macOS.dmg) | no |
 | Linux AppImage (recommended) | [McMaster-for-SolidCraft.AppImage](https://github.com/luwi8011/solidcraft-mcmaster/releases/latest/download/McMaster-for-SolidCraft.AppImage) | yes |
 | Linux .deb (Debian, Ubuntu) | [McMaster-for-SolidCraft.deb](https://github.com/luwi8011/solidcraft-mcmaster/releases/latest/download/McMaster-for-SolidCraft.deb) | no |
 | SolidCraft plugin (the button) | [mcmaster.zip](https://github.com/luwi8011/solidcraft-mcmaster/releases/latest/download/mcmaster.zip) | through SolidCraft |
@@ -50,6 +52,12 @@ The plugin (the button) is also on the [SolidCraft Workshop](https://workshop.so
 
 - **Windows:** run `McMaster-for-SolidCraft-Setup.exe` (or just double-click the portable .exe). The app is **not code
   signed**, so Windows SmartScreen shows "Windows protected your PC". Click **More info → Run anyway**.
+- **macOS (13 Ventura or later):** open `McMaster-for-SolidCraft-macOS.dmg` and drag **McMaster for SolidCraft** into
+  **Applications**. The same app runs natively on Apple silicon and Intel Macs. Unless the release was built with a
+  Developer ID certificate it is **not notarized**, so the first start is refused ("Apple could not verify…"): open
+  **System Settings → Privacy & Security**, click **Open Anyway** next to the app, then confirm. If macOS instead says
+  the app "is damaged", run `xattr -dr com.apple.quarantine "/Applications/McMaster for SolidCraft.app"` once. When asked,
+  allow it to use the **Documents** folder (the parts folder is there). It waits in the menu bar, not the Dock.
 - **Linux AppImage:** make it executable (`chmod +x McMaster-for-SolidCraft.AppImage`) and run it.
 - **Linux .deb:** `sudo apt install ./McMaster-for-SolidCraft.deb`.
 - **The button:** start the app once (it makes its parts folder), then in SolidCraft open **Preferences › Plugins**,
@@ -57,14 +65,18 @@ The plugin (the button) is also on the [SolidCraft Workshop](https://workshop.so
   `mcmaster.zip`). When it asks for the **mcmaster** folder, choose the app's parts folder,
   `Documents/SolidCraft/McMaster`, with read and write. The **Insert** tab then has a **McMaster-Carr** button.
 
-The installer and AppImage check GitHub for a newer version when they start, download it in the background, and the
-toolbar then shows "Update x.y.z ready, restart to install". It is also installed when you quit.
+The Windows installer and AppImage check GitHub for a newer version when they start, download it in the background, and
+the toolbar then shows "Update x.y.z ready, restart to install". It is also installed when you quit. On macOS, download
+the new .dmg and replace the app (a self-updating Mac build would need a second `.zip` in every release, and SolidCraft's
+Install from GitHub needs `mcmaster.zip` to be the release's only `.zip`).
 
 ## Using it
 
 - Click **McMaster-Carr** on the Insert tab, then **Run** in the small window it opens. The McMaster window comes to
-  the front. The app has to be running: it starts with the computer and waits in the tray (tray menu: **Open
-  McMaster-Carr**, **Start with Windows** / **Start at login**, **Quit**). Closing its window only hides it. If the
+  the front. The app has to be running: it starts with the computer and waits in the tray (on macOS: the menu bar, with a nut
+  icon; menu: **Open McMaster-Carr**, **Start with Windows** / **Start at login**, **Quit**). On macOS, start at login is
+  a LaunchAgent, `~/Library/LaunchAgents/com.wilsonfabrication.solidcraft-mcmaster.plist`, which macOS lists under
+  **System Settings → General → Login Items**. Closing its window only hides it. If the
   app isn't running, the button says so in SolidCraft instead.
 - Inserting needs SolidCraft's **Preferences → Assistant → Agents through MCP → Let AI agents connect** on.
   The toolbar dot turns green when it is.
@@ -75,8 +87,11 @@ toolbar then shows "Update x.y.z ready, restart to install". It is also installe
 - `parts.json` in the parts folder lists every saved part. **Recent parts → Insert again** reuses the saved file.
 - SolidCraft closed or switch off: the part is still saved; drag it in from SolidCraft's Parts Library panel
   pointed at the same folder.
-- `solidcraft-cli` is found on PATH, in SolidCraft's install folder, through `SOLIDCRAFT_CLI`, or `uvx solidcraft`;
-  else **Locate CLI…** appears. Settings live in the app's user-data folder (`settings.json`).
+- `solidcraft-cli` is found on PATH, in SolidCraft's install folder (on macOS inside `SolidCraft.app`, in
+  `/Applications` or `~/Applications`, or `/usr/local/bin` after SolidCraft's Install CLI command in its Help menu), through
+  `SOLIDCRAFT_CLI`, or `uvx solidcraft` (also Homebrew's on a Mac); else **Locate CLI…** appears. SolidCraft's control
+  folder follows `SOLIDCRAFT_CONTROL_DIR`, and on macOS the Mac App Store build's (sandboxed) folder is used when only it
+  is there. Settings live in the app's user-data folder (`settings.json`).
 
 ## Development
 
@@ -96,8 +111,10 @@ Rust with the `wasm32-unknown-unknown` target and `wasm-tools`. Raise `version` 
 plugin refuses with "isn't running" when the heartbeat is older than two minutes. Running it writes no change into
 the design: no undo step and no unsaved mark.
 
-Releases: push a `v*` tag; GitHub Actions builds the Windows NSIS installer + portable .exe, the Linux
-AppImage + .deb and the plugin, and attaches them to a GitHub release together with `latest.yml`, `latest-linux.yml`
+Releases: push a `v*` tag; GitHub Actions builds the Windows NSIS installer + portable .exe, the universal macOS
+.dmg (on a macOS runner: x86_64 and arm64 merged into one app; signed and notarized when the `MAC_CERTIFICATE_P12_BASE64`,
+`MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` secrets are set, else signed
+ad hoc), the Linux AppImage + .deb and the plugin, and attaches them to a GitHub release together with `latest.yml`, `latest-linux.yml`
 and the `.blockmap` files the in-app updater reads. File names are fixed (no version number) so the
 `releases/latest/download/` links above keep working, and `mcmaster.zip` is the release's only `.zip`, which
 SolidCraft's Install from GitHub needs.

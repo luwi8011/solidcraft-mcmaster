@@ -29,7 +29,7 @@ export function defaultLibraryFolder(documents: string): string {
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
 
-/** A download's name made safe as a file name on Windows and Linux (and for SolidCraft's path checks). */
+/** A download's name made safe as a file name on Windows, macOS and Linux (and for SolidCraft's path checks). */
 export function safeFileName(name: string): string {
   const base = posix.basename(name.replace(/\\/g, '/'))
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')

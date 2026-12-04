@@ -9,12 +9,15 @@ import { basename, dirname, join } from 'node:path';
 import { defaultLibraryFolder, Library, safeFileName, uniquePath, type PartRecord } from './library.ts';
 import { chromeUserAgent, componentName, isMcMasterUrl, isStepFile, resolvePartInfo } from './partinfo.ts';
 import { loadSettings, saveSettings, type Settings } from './settings.ts';
-import { APP_FILE, autostartEntry, HEARTBEAT_EVERY_MS, removeHeartbeat, watchRequests, writeHeartbeat } from './signal.ts';
+import { APP_FILE, autostartEntry, HEARTBEAT_EVERY_MS, launchAgentPlist, removeHeartbeat, watchRequests, writeHeartbeat } from './signal.ts';
 import { ACTIONS, type Action, type MessageKind, type ToolbarState } from './shared.ts';
 import { CliMissing, controlDir, findCli, NotRunning, SolidCraftLink } from './solidcraft.ts';
 import { installUpdate, startUpdates, updateKind } from './update.ts';
 
 const APP_NAME = 'McMaster for SolidCraft';
+/** The macOS LaunchAgent's label and file name; the same as the app id. */
+const LAUNCH_AGENT = 'com.wilsonfabrication.solidcraft-mcmaster';
+const MAC = process.platform === 'darwin';
 const HOME_URL = 'https://www.mcmaster.com/';
 const PARTITION = 'persist:mcmaster';
 const TOOLBAR_HEIGHT = 40;
@@ -93,7 +96,7 @@ async function insert(record: PartRecord): Promise<void> {
     const note = notes.filter(Boolean).join('; ');
     say(note ? `Inserted ${done.componentName}; ${note}` : `Inserted ${done.componentName}`, note ? 'warn' : 'ok');
     // As Fusion's McMaster dialog does: the part is in, so back to SolidCraft, where Move/Copy waits on it.
-    win.hide();
+    hideWindow();
   } catch (e) {
     if (e instanceof NotRunning) say(`Saved ${record.file} to the folder; SolidCraft isn't connected. ${NOT_RUNNING_HINT}`, 'warn');
     else if (e instanceof CliMissing) say(`Saved ${record.file} to the folder; solidcraft-cli not found (Locate CLI…).`, 'warn');
@@ -180,11 +183,23 @@ function showWindow(): void {
     void site.webContents.loadURL(HOME_URL);
   }
   if (win.isMinimized()) win.restore();
+  if (MAC) {
+    // A menu-bar app has no Dock icon while hidden; with the window up it gets one, and Cmd-Tab finds it.
+    void app.dock?.show();
+    // macOS keeps a background app behind the active one unless it asks to take focus.
+    app.focus({ steal: true });
+  }
   win.show();
   // Windows lets a background app take the foreground only now and then; topmost for a moment puts it in front anyway.
   win.setAlwaysOnTop(true);
   win.focus();
   win.setAlwaysOnTop(false);
+}
+
+/** Hides the window; the app keeps waiting in the tray (the menu bar on macOS, without a Dock icon). */
+function hideWindow(): void {
+  win.hide();
+  if (MAC) app.dock?.hide();
 }
 
 function beat(): void {
@@ -206,6 +221,12 @@ function applyStartAtLogin(): void {
     if (!settings.startAtLogin) return rmSync(file, { force: true });
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, autostartEntry(process.env.APPIMAGE ?? process.execPath, APP_NAME));
+  } else if (MAC) {
+    // Rewritten on every start, so it follows the app when it is moved (e.g. out of Downloads into Applications).
+    const file = join(os.homedir(), 'Library', 'LaunchAgents', `${LAUNCH_AGENT}.plist`);
+    if (!settings.startAtLogin) return rmSync(file, { force: true });
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, launchAgentPlist(process.execPath, LAUNCH_AGENT));
   } else {
     // Named, or the Run entry is "electron.app.Electron" (Electron's default app id).
     app.setLoginItemSettings({ openAtLogin: settings.startAtLogin, args: ['--hidden'], name: APP_NAME });
@@ -213,7 +234,8 @@ function applyStartAtLogin(): void {
 }
 
 function makeTray(): void {
-  const icon = nativeImage.createFromPath(join(app.getAppPath(), 'static', 'tray.png'));
+  // macOS menu bar: a black-and-clear "Template" image, which macOS tints for light and dark menu bars.
+  const icon = nativeImage.createFromPath(join(app.getAppPath(), 'static', MAC ? 'trayTemplate.png' : 'tray.png'));
   tray = new Tray(icon);
   tray.setToolTip(APP_NAME);
   tray.on('click', showWindow);
@@ -302,7 +324,7 @@ async function start(): Promise<void> {
   settings = await loadSettings(settingsFile);
   library = new Library(folder());
   link = new SolidCraftLink({
-    controlDir: controlDir(process.platform, process.env, os.homedir()),
+    controlDir: () => controlDir(process.platform, process.env, os.homedir()),
     cli,
     env: process.env,
     clientName: 'solidcraft-mcmaster',
@@ -337,7 +359,7 @@ async function start(): Promise<void> {
   win.on('close', (e) => {
     if (quitting) return;
     e.preventDefault();
-    win.hide();
+    hideWindow();
   });
 
   site.webContents.on('page-title-updated', (_e, title) => win.setTitle(`${title} — ${APP_NAME}`));
@@ -358,6 +380,7 @@ async function start(): Promise<void> {
   applyStartAtLogin();
   // Started with the computer: wait in the tray until the button in SolidCraft (or the tray) asks.
   if (!process.argv.includes('--hidden')) showWindow();
+  else if (MAC) app.dock?.hide();
 
   await refreshRecent();
   await refreshStatus();
@@ -375,6 +398,15 @@ async function start(): Promise<void> {
 }
 
 app.on('second-instance', () => {
+  if (win) showWindow();
+});
+// macOS: opening the app again (Finder, Launchpad, Spotlight, the Dock) while it runs activates it instead of
+// starting a second copy.
+// A start at login (--hidden) stays hidden even if macOS sends an activate as it launches.
+const hiddenStart = process.argv.includes('--hidden');
+const launchedAt = Date.now();
+app.on('activate', () => {
+  if (hiddenStart && Date.now() - launchedAt < 5000) return;
   if (win) showWindow();
 });
 app.on('before-quit', () => {

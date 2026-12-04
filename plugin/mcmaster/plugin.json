@@ -1,8 +1,8 @@
 {
   "id": "mcmaster",
   "name": "McMaster-Carr",
-  "version": "0.2.0",
-  "description": "Needs the free McMaster for SolidCraft app: https://github.com/luwi8011/solidcraft-mcmaster/releases/latest. Run opens its window: pick a part on mcmaster.com, save its 3-D STEP, and it is inserted into this design.",
+  "version": "0.2.1",
+  "description": "Needs the free McMaster for SolidCraft app (Windows, macOS, Linux): https://github.com/luwi8011/solidcraft-mcmaster/releases/latest. Run opens its window: pick a part on mcmaster.com, save its 3-D STEP, and it is inserted into this design.",
   "capabilities": [
     "commands@0.2"
   ],

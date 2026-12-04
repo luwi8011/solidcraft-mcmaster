@@ -13,10 +13,24 @@ import { McpProcess, type McpClient } from './mcp.ts';
 export const DEFAULT_CONTROL_PORT = 27878;
 const HOST = '127.0.0.1';
 
-/** Where the app writes `current.port` and its token files (docs/control-protocol.md, "Token"). */
-export function controlDir(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): string {
+/** The Mac App Store build of SolidCraft is sandboxed, so its Application Support folder is inside its container. */
+export const MAS_CONTAINER = path.posix.join('Library', 'Containers', 'io.tangencylabs.solidcraft', 'Data');
+
+/**
+ * Where the app writes `current.port` and its token files (docs/control-protocol.md, "Token"):
+ * `SOLIDCRAFT_CONTROL_DIR` when set, else the per-user folder. On macOS the DMG build uses
+ * ~/Library/Application Support; the sandboxed Mac App Store build writes the same path inside its
+ * container, which is used when only it has a `current.port`.
+ */
+export function controlDir(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string, exists: (p: string) => boolean = existsSync): string {
+  if (env.SOLIDCRAFT_CONTROL_DIR) return env.SOLIDCRAFT_CONTROL_DIR;
   if (platform === 'win32') return path.win32.join(env.LOCALAPPDATA ?? path.win32.join(home, 'AppData', 'Local'), 'SolidCraft', 'control');
-  if (platform === 'darwin') return path.posix.join(home, 'Library', 'Application Support', 'SolidCraft', 'control');
+  if (platform === 'darwin') {
+    const support = path.posix.join('Library', 'Application Support', 'SolidCraft', 'control');
+    const dmg = path.posix.join(home, support);
+    const mas = path.posix.join(home, MAS_CONTAINER, support);
+    return !exists(path.posix.join(dmg, 'current.port')) && exists(path.posix.join(mas, 'current.port')) ? mas : dmg;
+  }
   return path.posix.join(env.XDG_DATA_HOME || path.posix.join(home, '.local', 'share'), 'solidcraft', 'control');
 }
 
@@ -116,11 +130,23 @@ export function findCli(configured: string | null | undefined, platform: NodeJS.
           env.ProgramFiles && path.join(env.ProgramFiles, 'SolidCraft', exe),
           env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'SolidCraft', exe),
         ]
-      : [path.join(home, '.local', 'bin', exe), path.join('/usr/bin', exe), path.join('/usr/local/bin', exe)];
+      : platform === 'darwin'
+        ? // The DMG puts solidcraft-cli inside the app bundle; Help › Install CLI links it into /usr/local/bin.
+          [
+            path.join('/Applications', 'SolidCraft.app', 'Contents', 'MacOS', exe),
+            path.join(home, 'Applications', 'SolidCraft.app', 'Contents', 'MacOS', exe),
+            path.join('/usr/local/bin', exe),
+            path.join('/opt/homebrew/bin', exe),
+            path.join(home, '.local', 'bin', exe),
+          ]
+        : [path.join(home, '.local', 'bin', exe), path.join('/usr/bin', exe), path.join('/usr/local/bin', exe)];
   const cli = onPath('solidcraft-cli', platform, env) ?? installed.find((p): p is string => !!p && existsSync(p));
   if (cli) return cliFrom(cli);
   const uvxName = platform === 'win32' ? 'uvx.exe' : 'uvx';
-  const uvx = onPath('uvx', platform, env) ?? [path.join(home, '.local', 'bin', uvxName), path.join(home, '.cargo', 'bin', uvxName)].find(existsSync);
+  // An app opened from Finder or at login gets launchd's short PATH (/usr/bin:/bin:/usr/sbin:/sbin), so Homebrew's
+  // folders are looked in by name.
+  const uvxDirs = [path.join(home, '.local', 'bin'), path.join(home, '.cargo', 'bin'), ...(platform === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin'] : [])];
+  const uvx = onPath('uvx', platform, env) ?? uvxDirs.map((d) => path.join(d, uvxName)).find(existsSync);
   return uvx ? cliFrom(uvx) : null;
 }
 
@@ -175,7 +201,8 @@ export class NotRunning extends Error {}
 export class CliMissing extends Error {}
 
 export interface LinkOptions {
-  controlDir: string;
+  /** A folder, or a function asked each time (the macOS folder depends on which SolidCraft build last ran). */
+  controlDir: string | (() => string);
   cli: () => Cli | null;
   /** For `SOLIDCRAFT_CONTROL_TOKEN`. */
   env: NodeJS.ProcessEnv;
@@ -193,18 +220,26 @@ export class SolidCraftLink {
     this.opts = opts;
   }
 
+  private dir(): string {
+    const { controlDir } = this.opts;
+    return typeof controlDir === 'function' ? controlDir() : controlDir;
+  }
+
   async status(): Promise<{ running: boolean; port: number }> {
-    const port = await appPort(this.opts.controlDir);
+    const port = await appPort(this.dir());
     return { running: await isListening(port), port };
   }
 
   /** One server per port, CLI and library folder; a changed one, or a dead server, starts a new one. */
   private client(cli: Cli, port: number, allowFolder: string): Promise<McpClient> {
     const args = [...cli.args, 'mcp', '--connect', `${HOST}:${port}`, '--allow-path', allowFolder, '--compact'];
-    const key = JSON.stringify([cli.command, args]);
+    // The CLI finds the token on its own in the default folder; the Mac App Store build's folder has to be named.
+    const dir = this.dir();
+    const env = dir.includes(MAS_CONTAINER) ? { ...this.opts.env, SOLIDCRAFT_CONTROL_DIR: dir } : undefined;
+    const key = JSON.stringify([cli.command, args, env?.SOLIDCRAFT_CONTROL_DIR ?? null]);
     if (this.ready && this.proc?.alive && key === this.key) return this.ready;
     this.close();
-    const proc = new McpProcess(cli.command, args);
+    const proc = new McpProcess(cli.command, args, env);
     this.proc = proc;
     this.key = key;
     const ready = proc.client.initialize(this.opts.clientName, this.opts.clientVersion).then(() => proc.client);
@@ -228,8 +263,8 @@ export class SolidCraftLink {
    * answers without an error when it opens nothing (a grounded or locked placement), so the answer is checked.
    */
   async startMove(occurrence: number): Promise<void> {
-    const port = await appPort(this.opts.controlDir);
-    const token = await controlToken(this.opts.controlDir, port, this.opts.env);
+    const port = await appPort(this.dir());
+    const token = await controlToken(this.dir(), port, this.opts.env);
     const [, started] = await controlCalls(port, token, [
       { method: 'engine.execute', params: { command: 'select.set', params: { items: [{ type: 'occurrence', path: [occurrence] }] } } },
       { method: 'ui.start', params: { command: 'solid.move' } },

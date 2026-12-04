@@ -1,7 +1,7 @@
 {
   "name": "solidcraft-mcmaster",
   "productName": "McMaster for SolidCraft",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Browse mcmaster.com next to SolidCraft and insert saved STEP parts into the open design",
   "author": {
     "name": "Lucas Wilson",
@@ -50,6 +50,29 @@
     },
     "portable": {
       "artifactName": "McMaster-for-SolidCraft-Portable.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.graphics-design",
+      "icon": "build/icon.png",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "notarize": true,
+      "extendInfo": {
+        "NSDocumentsFolderUsageDescription": "McMaster for SolidCraft keeps saved McMaster-Carr parts in Documents/SolidCraft/McMaster.",
+        "NSDownloadsFolderUsageDescription": "Other McMaster-Carr downloads (PDF, DWG) go to your Downloads folder."
+      }
+    },
+    "dmg": {
+      "artifactName": "McMaster-for-SolidCraft-macOS.${ext}"
     },
     "linux": {
       "target": [
