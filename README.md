@@ -105,8 +105,10 @@ npm run build:plugin     # the SolidCraft plugin: Rust → WebAssembly, plugin c
 ```
 
 The plugin (`plugin/mcmaster-src/`, Rust; `plugin/mcmaster/` holds `plugin.json`, the icon and the test cases) needs
-Rust with the `wasm32-unknown-unknown` target and `wasm-tools`. Raise `version` in `plugin/mcmaster/plugin.json` and
-`plugin/mcmaster-src/Cargo.toml` together. How the button reaches the app: the app keeps `app.json` (a heartbeat every
+Rust with the `wasm32-unknown-unknown` target and `wasm-tools`. Keep one version everywhere: `package.json`,
+`plugin/mcmaster/plugin.json`, `plugin/mcmaster-src/Cargo.toml` and `solidcraft-workshop.json` all say the release's
+version, and the tag is `v<version>`. The SolidCraft Workshop lists a release only when its tag matches
+`solidcraft-workshop.json` (v0.3.0 was skipped for that). How the button reaches the app: the app keeps `app.json` (a heartbeat every
 30 s) in the parts folder and watches it for `open-request.json`, which the plugin writes (`src/signal.ts`). The
 plugin refuses with "isn't running" when the heartbeat is older than two minutes. Running it writes no change into
 the design: no undo step and no unsaved mark.
